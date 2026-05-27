@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>113年全台遊蕩犬分布分析 - 宋以翔</title>
+    <!-- 引入 GSAP 與 Leaflet 資源 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        :root {
+            --primary-red: #e63946;
+            --bg-color: #ffffff;
+            --gray-base: #f8f9fa;
+            --text-dark: #2d3436;
+        }
+
+        body { font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; background: var(--bg-color); color: var(--text-dark); margin: 0; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 40px 20px; }
+        
+        header { text-align: center; padding: 80px 0; border-bottom: 1px solid #eee; }
+        h1 { font-size: 3rem; margin: 0; color: var(--primary-red); font-weight: 800; }
+        .author { color: #636e72; font-size: 1.2rem; margin-top: 10px; }
+
+        .intro { background: var(--gray-base); padding: 40px; border-radius: 24px; margin: 50px 0; line-height: 1.8; }
+
+        .dashboard { display: grid; grid-template-columns: 1.2fr 1fr; gap: 40px; margin-top: 50px; align-items: start; }
+
+        /* 回復為 Leaflet 互動地圖容器 */
+        .map-box { background: var(--gray-base); border-radius: 40px; padding: 20px; position: relative; box-shadow: inset 0 0 30px rgba(0,0,0,0.02); height: 650px; }
+        #leaflet-map { width: 100%; height: 100%; border-radius: 20px; border: 1px solid #ddd; z-index: 1; }
+
+        /* 互動資料面板 */
+        .info-panel { background: #fff; border-radius: 30px; padding: 40px; border: 1px solid #f0f0f0; box-shadow: 0 20px 40px rgba(0,0,0,0.05); position: sticky; top: 40px; }
+        .info-panel h2 { font-size: 2.2rem; border-bottom: 4px solid var(--primary-red); display: inline-block; margin-bottom: 25px; }
+        .stat-group { background: var(--gray-base); padding: 20px; border-radius: 15px; margin-bottom: 15px; }
+        .label { font-size: 0.9rem; color: #636e72; display: block; }
+        .value { font-size: 1.8rem; font-weight: 800; color: var(--primary-red); }
+
+        /* 橫條圖排名 */
+        .rank-section { margin-top: 80px; }
+        .bar-item { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f2f6; cursor: pointer; transition: background 0.2s; }
+        .bar-item:hover { background: var(--gray-base); }
+        .bar-name { width: 100px; font-weight: 600; font-size: 0.9rem; }
+        .bar-track { flex-grow: 1; height: 12px; background: #eee; border-radius: 6px; margin: 0 20px; overflow: hidden; }
+        .bar-fill { height: 100%; background: #457b9d; width: 0; }
+        .bar-per { width: 50px; font-weight: 700; color: #457b9d; text-align: right; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header class="gsap-hero">
+        <h1>臺灣遊蕩犬分析報告</h1>
+        <div class="author">作者：宋以翔</div>
+        <p>全國估計總數：<strong>141,584</strong> 隻 [2]</p>
+    </header>
+
+    <section class="intro gsap-fade">
+        <h2>前言</h2>
+        <p>
+            本分析報告旨在呈現 113 年臺灣各縣市遊蕩犬的分佈現況。遊蕩犬議題涉及動物福祉、公共安全及生態平衡，透過視覺化地圖與數據排序，我們能更清晰地識別出資源分配的優先區域。數據來源嚴謹對標由**內政部社會經濟資料服務平台**提供之 112 年 12 月人口統計 [3]，以及 113 年最新遊蕩犬估計數調查。這份報告希望能引發社會對城鄉環境管理與人犬衝突議題的深度關注，推動更有效的社會治理政策。
+        </p>
+    </section>
+
+    <div class="dashboard">
+        <!-- 回復後的熱度互動地圖 -->
+        <div class="map-box gsap-reveal">
+            <div id="leaflet-map"></div>
+        </div>
+
+        <!-- 數據卡片 -->
+        <div class="info-panel gsap-reveal">
+            <div id="default-hint"><h3>點擊地圖標記或下方列表</h3><p>查看該縣市 113 年詳細分布指標</p></div>
+            <div id="city-board" style="display:none">
+                <h2 id="city-title">縣市名稱</h2>
+                <div class="stat-group"><span class="label">113年遊蕩犬估計數</span><span class="value" id="dog-val">0 隻</span></div>
+                <div class="stat-group"><span class="label">每百人遊蕩犬數</span><span class="value" id="per-val" style="color:#2ecc71">0 隻</span></div>
+                <div class="stat-group"><span class="label">人口總數 (112.12)</span><span class="value" id="pop-val" style="color:#3498db">0 人</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 全地區排序橫條圖 -->
+    <section class="rank-section gsap-reveal">
+        <h2>每百人遊蕩犬數：全台 22 縣市排序</h2>
+        <div id="rank-chart"></div>
+    </section>
+</div>
+
+<script>
+    gsap.registerPlugin(ScrollTrigger);
+
+    // 完整的 22 縣市來源數據 [2]
+    const allData = [
+        { name: "臺東縣", lat: 22.85, lng: 121.05, pop: "211,544", count: 8551, per: 4.04 },
+        { name: "嘉義縣", lat: 23.45, lng: 120.40, pop: "484,560", count: 16944, per: 3.50 },
+        { name: "花蓮縣", lat: 23.85, lng: 121.50, pop: "317,489", count: 6983, per: 2.20 },
+        { name: "南投縣", lat: 23.85, lng: 120.90, pop: "477,094", count: 9644, per: 2.02 },
+        { name: "苗栗縣", lat: 24.50, lng: 120.85, pop: "534,575", count: 7403, per: 1.38 },
+        { name: "屏東縣", lat: 22.50, lng: 120.60, pop: "794,997", count: 10024, per: 1.26 },
+        { name: "臺南市", lat: 23.15, lng: 120.35, pop: "1,859,946", count: 19990, per: 1.07 },
+        { name: "基隆市", lat: 25.10, lng: 121.70, pop: "362,255", count: 3112, per: 0.86 },
+        { name: "彰化縣", lat: 24.00, lng: 120.50, pop: "1,239,048", count: 9313, per: 0.75 },
+        { name: "雲林縣", lat: 23.70, lng: 120.40, pop: "659,468", count: 4934, per: 0.75 },
+        { name: "澎湖縣", lat: 23.57, lng: 119.60, pop: "107,739", count: 520, per: 0.48 },
+        { name: "新竹縣", lat: 24.75, lng: 121.15, pop: "589,289", count: 2396, per: 0.41 },
+        { name: "高雄市", lat: 22.80, lng: 120.45, pop: "2,737,941", count: 10200, per: 0.37 },
+        { name: "宜蘭縣", lat: 24.70, lng: 121.70, pop: "449,890", count: 1630, per: 0.36 },
+        { name: "桃園市", lat: 24.95, lng: 121.25, pop: "2,317,445", count: 7893, per: 0.34 },
+        { name: "嘉義市", lat: 23.48, lng: 120.45, pop: "263,584", count: 906, per: 0.34 },
+        { name: "臺中市", lat: 24.25, lng: 120.75, pop: "2,845,909", count: 8542, per: 0.30 },
+        { name: "新北市", lat: 24.95, lng: 121.50, pop: "4,041,120", count: 9982, per: 0.25 },
+        { name: "連江縣", lat: 26.15, lng: 119.95, pop: "14,039", count: 26, per: 0.19 },
+        { name: "金門縣", lat: 24.45, lng: 118.37, pop: "144,149", count: 167, per: 0.12 },
+        { name: "新竹市", lat: 24.81, lng: 120.97, pop: "456,475", count: 516, per: 0.11 },
+        { name: "臺北市", lat: 25.05, lng: 121.55, pop: "2,511,886", count: 1908, per: 0.08 }
+    ];
+
+    // 初始化 Leaflet 地圖
+    const map = L.map('leaflet-map').setView([23.7, 121.0], 7.5);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // 設定圓圈顏色級距
+    function getMarkerColor(count) {
+        return count > 15000 ? '#8e44ad' : // 紫色 [1]
+               count > 10000 ? '#c0392b' : // 深紅 [1]
+               '#d35400';                  // 橘色 [1]
+    }
+
+    allData.forEach(item => {
+        const marker = L.circleMarker([item.lat, item.lng], {
+            radius: Math.sqrt(item.count) * 0.22,
+            fillColor: getMarkerColor(item.count),
+            color: "#fff",
+            weight: 2,
+            fillOpacity: 0.8
+        }).addTo(map);
+
+        // 綁定彈窗
+        marker.bindPopup(`
+            <div style="font-weight:bold; font-size:1.1rem; margin-bottom:5px;">${item.name}</div>
+            估計數：${item.count.toLocaleString()} 隻<br>
+            每百人比：${item.per}
+        `);
+
+        marker.on('click', () => updateUI(item.name));
+    });
+
+    // 動態生成排序列表
+    const chartBox = document.getElementById('rank-chart');
+    allData.sort((a,b) => b.per - a.per).forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'bar-item';
+        div.onclick = () => updateUI(item.name);
+        const w = (item.per / 4.04) * 100;
+        div.innerHTML = `<span class="bar-name">${item.name}</span><div class="bar-track"><div class="bar-fill" data-w="${w}%"></div></div><span class="bar-per">${item.per}</span>`;
+        chartBox.appendChild(div);
+    });
+
+    // 數據面板更新邏輯
+    function updateUI(cityName) {
+        const d = allData.find(x => x.name === cityName);
+        if(!d) return;
+        document.getElementById('default-hint').style.display = 'none';
+        document.getElementById('city-board').style.display = 'block';
+        document.getElementById('city-title').innerText = d.name;
+        document.getElementById('dog-val').innerText = d.count.toLocaleString() + " 隻";
+        document.getElementById('pop-val').innerText = d.pop + " 人";
+        document.getElementById('per-val').innerText = d.per + " 隻";
+        gsap.from("#city-board", { opacity: 0, x: 20, duration: 0.4 });
+    }
+
+    // GSAP 動畫初始化
+    gsap.from(".gsap-hero", { opacity: 0, y: 50, duration: 1.2 });
+    gsap.utils.toArray(".bar-fill").forEach(bar => {
+        gsap.to(bar, { width: bar.getAttribute('data-w'), duration: 1.5, scrollTrigger: { trigger: bar, start: "top 95%" } });
+    });
+    gsap.utils.toArray(".gsap-reveal").forEach(el => {
+        gsap.from(el, { opacity: 0, y: 40, duration: 1, scrollTrigger: { trigger: el, start: "top 85%" } });
+    });
+</script>
+</body>
+</html>
